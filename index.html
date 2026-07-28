@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Operations Coordination Hub — Case Assessment</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --navy: #1a2942; --navy-2: #24354f; --accent: #2f6fed; --accent-dark: #2558c4;
+    --bg: #f4f6fa; --card: #ffffff; --text: #22293a; --muted: #67718a;
+    --border: #dfe4ee; --green: #1e9e5a; --red: #d63b3b; --amber: #c77d0a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; }
+  .hidden { display: none !important; }
+
+  /* ---------- Top bar ---------- */
+  .topbar { background: var(--navy); color: #fff; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 50; }
+  .topbar .brand { font-weight: 600; font-size: 16px; letter-spacing: .3px; }
+  .topbar .right { display: flex; align-items: center; gap: 16px; }
+  .topbar .who { font-size: 13px; opacity: .85; }
+  .btn-link { background: none; border: 1px solid rgba(255,255,255,.35); color: #fff; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .btn-link:hover { background: rgba(255,255,255,.12); }
+
+  /* ---------- Timer pill ---------- */
+  #timerPill { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 18px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.3); padding: 6px 16px; border-radius: 999px; letter-spacing: 1px; }
+  #timerPill.warn { background: #7a4d00; border-color: #ffb84d; }
+  #timerPill.danger { background: #7a1616; border-color: #ff8f8f; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .6; } }
+
+  .wrap { max-width: 880px; margin: 0 auto; padding: 32px 20px 80px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 32px; box-shadow: 0 1px 3px rgba(20,30,60,.06); }
+
+  h1 { font-size: 24px; color: var(--navy); margin-bottom: 6px; }
+  h2 { font-size: 19px; color: var(--navy); margin: 30px 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--border); }
+  h3 { font-size: 15px; color: var(--navy-2); margin: 18px 0 6px; }
+  p { margin: 8px 0; }
+  ul, ol { margin: 8px 0 8px 24px; }
+  li { margin: 4px 0; }
+  .muted { color: var(--muted); font-size: 14px; }
+  blockquote { border-left: 4px solid var(--accent); background: #f0f4ff; padding: 10px 16px; margin: 10px 0; border-radius: 0 8px 8px 0; font-style: italic; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14px; }
+  th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
+  th { background: var(--navy); color: #fff; font-weight: 600; }
+  tr:nth-child(even) td { background: #f7f9fc; }
+  .option-box { border: 1px solid var(--border); border-radius: 10px; padding: 14px 18px; margin: 12px 0; background: #fafbfe; }
+  .option-box .risk { color: var(--red); font-size: 13px; font-weight: 600; }
+
+  /* ---------- Forms ---------- */
+  .auth-card { max-width: 420px; margin: 60px auto; }
+  .tabs { display: flex; margin-bottom: 22px; border-bottom: 2px solid var(--border); }
+  .tabs button { flex: 1; background: none; border: none; padding: 10px; font-size: 15px; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+  .tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+  label { display: block; font-size: 13px; font-weight: 600; color: var(--navy-2); margin: 14px 0 4px; }
+  input[type=text], input[type=email], input[type=password] { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 15px; }
+  input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  .btn { display: inline-block; width: 100%; margin-top: 22px; background: var(--accent); color: #fff; border: none; padding: 13px; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: var(--accent-dark); }
+  .btn:disabled { background: #aab6cf; cursor: not-allowed; }
+  .btn-big { padding: 16px; font-size: 17px; }
+  .error-msg { color: var(--red); font-size: 14px; margin-top: 12px; min-height: 20px; }
+  .ok-msg { color: var(--green); font-size: 14px; margin-top: 12px; }
+
+  /* ---------- Upload zone ---------- */
+  .upload-zone { border: 2px dashed var(--accent); border-radius: 12px; padding: 30px; text-align: center; background: #f6f9ff; margin-top: 18px; cursor: pointer; transition: background .15s; }
+  .upload-zone:hover, .upload-zone.drag { background: #e8efff; }
+  .upload-zone.disabled { border-color: var(--border); background: #f2f2f4; cursor: not-allowed; color: var(--muted); }
+  .file-badge { display: inline-flex; align-items: center; gap: 10px; background: #eaf7f0; border: 1px solid #bfe5d0; color: #14663c; padding: 10px 18px; border-radius: 8px; margin-top: 14px; font-size: 14px; font-weight: 600; }
+  .sticky-status { position: fixed; bottom: 0; left: 0; right: 0; background: var(--navy); color: #fff; padding: 10px 24px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; z-index: 40; }
+
+  .notice { border-radius: 10px; padding: 14px 18px; margin: 14px 0; font-size: 14px; }
+  .notice.info { background: #eef4ff; border: 1px solid #c8daff; color: #1d3f7d; }
+  .notice.warn { background: #fff7e8; border: 1px solid #f3d9a4; color: #7a5304; }
+  .notice.bad  { background: #fdeeee; border: 1px solid #f0bcbc; color: #7a1d1d; }
+  .center { text-align: center; }
+  .big-icon { font-size: 46px; margin-bottom: 10px; }
+  .spinner { display: inline-block; width: 18px; height: 18px; border: 3px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -4px; margin-right: 8px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">Operations Coordination Hub — Case Assessment</div>
+  <div class="right">
+    <span id="timerPill" class="hidden">60:00</span>
+    <span class="who hidden" id="whoami"></span>
+    <button class="btn-link hidden" id="btnSignOut">Sign out</button>
+  </div>
+</div>
+
+<!-- ================= AUTH VIEW ================= -->
+<div id="viewAuth" class="wrap hidden">
+  <div class="card auth-card">
+    <div class="tabs">
+      <button id="tabLogin" class="active">Log in</button>
+      <button id="tabSignup">Sign up</button>
+    </div>
+
+    <form id="formLogin">
+      <label>Email</label>
+      <input type="email" id="loginEmail" required autocomplete="email">
+      <label>Password</label>
+      <input type="password" id="loginPassword" required autocomplete="current-password">
+      <button class="btn" type="submit" id="btnLogin">Log in</button>
+      <div class="error-msg" id="loginError"></div>
+    </form>
+
+    <form id="formSignup" class="hidden">
+      <label>Full name <span class="muted">(as it should appear on your submission)</span></label>
+      <input type="text" id="suName" required minlength="3" placeholder="e.g. Jane Doe">
+      <label>Email</label>
+      <input type="email" id="suEmail" required autocomplete="email">
+      <label>Password <span class="muted">(min 8 characters)</span></label>
+      <input type="password" id="suPassword" required minlength="8" autocomplete="new-password">
+      <button class="btn" type="submit" id="btnSignup">Create account</button>
+      <div class="error-msg" id="suError"></div>
+    </form>
+  </div>
+</div>
+
+<!-- ================= INSTRUCTIONS VIEW ================= -->
+<div id="viewIntro" class="wrap hidden">
+  <div class="card">
+    <h1>Welcome, <span id="introName"></span></h1>
+    <p class="muted">Please read the instructions carefully before starting.</p>
+
+    <div class="notice info">
+      <strong>How this assessment works</strong>
+      <ul>
+        <li>When you click <strong>Start Assessment</strong>, the case study opens and a <strong>1-hour timer</strong> starts. It cannot be paused or restarted — refreshing the page or closing the browser does <em>not</em> stop the clock.</li>
+        <li>Read the case, prepare your deliverable, and upload it before the timer ends.</li>
+        <li>Accepted file types: <strong>.pptx, .pdf, .docx</strong> (max 25&nbsp;MB).</li>
+        <li>You may <strong>replace your upload</strong> as many times as you like while time remains — only the latest file counts.</li>
+        <li>When the hour is over, uploads are <strong>blocked immediately</strong>. This is enforced by the server, so make sure you submit before the deadline.</li>
+      </ul>
+    </div>
+
+    <div class="notice warn">Make sure you have a stable internet connection and roughly one uninterrupted hour before you begin.</div>
+
+    <button class="btn btn-big" id="btnStart">Start Assessment — the 1-hour timer begins immediately</button>
+    <div class="error-msg" id="startError"></div>
+  </div>
+</div>
+
+<!-- ================= EXAM VIEW ================= -->
+<div id="viewExam" class="wrap hidden">
+
+  <div class="card" id="uploadCard">
+    <h2 style="margin-top:0">Submit your work</h2>
+    <p class="muted">Accepted: .pptx, .pdf, .docx — max 25 MB. You can replace your file until the timer ends; the latest upload counts.</p>
+    <div class="upload-zone" id="dropZone">
+      <div class="big-icon">📄</div>
+      <div><strong>Click to choose a file</strong> or drag &amp; drop it here</div>
+      <input type="file" id="fileInput" class="hidden" accept=".pptx,.pdf,.docx">
+    </div>
+    <div id="uploadStatus"></div>
+  </div>
+
+  <div class="card" style="margin-top:24px">
+    <h1>Operations Coordination Hub</h1>
+    <p class="muted"><strong>Performance &amp; Operating Model Challenge</strong></p>
+
+    <h2>1&#41; Your Role</h2>
+    <p>You are the newly appointed <strong>Manager, Operations Coordination Hub</strong> within a <strong>regional logistics group</strong>.</p>
+    <p>The group operates across multiple countries and provides:</p>
+    <ul><li>Warehousing</li><li>Transportation</li><li>Last-mile delivery</li><li>Distribution services</li></ul>
+    <p>To improve efficiency and standardization, the company created a centralized "Operations Coordination Hub" (OCH).</p>
+
+    <h2>2&#41; What is the Coordination Hub</h2>
+    <p>The Operations Coordination Hub acts as the central interface between business units and functional operations.</p>
+    <p>It supports:</p>
+    <ul>
+      <li>Routing and scheduling coordination</li>
+      <li>Issue resolution across warehousing, fleet, and delivery teams</li>
+      <li>Onboarding of new clients and contracts</li>
+      <li>Service escalation handling</li>
+      <li>Cross-functional communication</li>
+    </ul>
+    <p>The Hub is measured on:</p>
+    <ul>
+      <li>Response time</li>
+      <li>Issue resolution speed</li>
+      <li>Service quality</li>
+      <li>Internal customer satisfaction</li>
+      <li>Coordination accuracy</li>
+    </ul>
+
+    <h2>3&#41; Team Structure</h2>
+    <p>Your team consists of:</p>
+    <ul><li>1 Manager (you)</li><li>5 Operations Specialists</li><li>1 Coordinator</li></ul>
+    <p>Historically:</p>
+    <ul><li>The team performed well</li><li>Handled increasing volumes</li><li>Received strong internal feedback</li></ul>
+    <p>They were known for:</p>
+    <ul><li>Responsiveness</li><li>Problem-solving</li><li>Strong relationships with business units</li></ul>
+
+    <h2>4&#41; Recent Business Shift</h2>
+    <p>The company is scaling quickly:</p>
+    <ul>
+      <li>One additional business unit will be onboarded into the Hub within the next 3–4 months</li>
+      <li>Two large clients were recently onboarded</li>
+      <li>Delivery volumes increased by ~20%</li>
+      <li>More complex logistics routes (multi-region coordination)</li>
+      <li>Some operations were recently centralized from local teams into the Hub</li>
+    </ul>
+    <p>At the same time:</p>
+    <ul>
+      <li>Leadership is concerned about cost efficiency</li>
+      <li>There is pressure to standardize processes and reduce informal decisions</li>
+      <li>No additional headcount has been approved at this stage</li>
+      <li>Multiple business units are demanding and need more flexible support</li>
+    </ul>
+
+    <h2>5&#41; Leadership Direction</h2>
+    <p>Your direct manager, the Head of Operations Excellence (Audrey Downs), has launched a new: <strong>"Service Performance &amp; Discipline Program"</strong></p>
+    <p>The objective is to:</p>
+    <ul>
+      <li>Improve productivity</li>
+      <li>Enforce process consistency</li>
+      <li>Increase measurable output</li>
+      <li>Reduce dependency on informal coordination</li>
+    </ul>
+    <p>Audrey selected your team as a pilot function.</p>
+
+    <h2>6&#41; Your Initial Actions</h2>
+    <p>To respond quickly, you introduced two changes for the team members:</p>
+    <ol>
+      <li>Increased individual case-handling targets by 20%</li>
+      <li>Introduced strict performance scores for missed targets</li>
+    </ol>
+    <p>You positioned this as necessary to:</p>
+    <ul><li>Improve discipline</li><li>Meet increased demand</li><li>Align with leadership expectations</li></ul>
+
+    <h2>7&#41; What Happened Next</h2>
+    <p>Within two weeks:</p>
+    <h3>Team impact</h3>
+    <ul>
+      <li>Team became less communicative</li>
+      <li>Specialists stopped proactively sharing solutions</li>
+      <li>Internal collaboration dropped</li>
+    </ul>
+    <h3>People issues</h3>
+    <ul>
+      <li>One specialist (Suzy Harris) missed targets and received a written warning</li>
+      <li>Suzy filed an HR grievance, stating:
+        <ul>
+          <li>targets did not reflect workload complexity</li>
+          <li>no discussion was held before changes</li>
+        </ul>
+      </li>
+      <li>Senior specialist (John Willis) requested transfer</li>
+      <li>Another specialist indicated possible resignation</li>
+    </ul>
+    <h3>Service impact</h3>
+    <ul>
+      <li>Rising complaints from business units</li>
+      <li>Delayed responses</li>
+      <li>More escalations</li>
+      <li>Reduced ownership of issues</li>
+    </ul>
+
+    <h2>8&#41; Performance Data</h2>
+    <h3>Exhibit 1 — Service Trends</h3>
+    <table>
+      <tr><th>Metric</th><th>3 Months Ago</th><th>Last Month</th></tr>
+      <tr><td>Requests volume</td><td>410</td><td>500</td></tr>
+      <tr><td>Avg. response time</td><td>6 hrs</td><td>9 hrs</td></tr>
+      <tr><td>SLA compliance</td><td>93%</td><td>82%</td></tr>
+      <tr><td>Customer satisfaction</td><td>4.4 / 5</td><td>3.5 / 5</td></tr>
+      <tr><td>Escalation rate</td><td>11%</td><td>19%</td></tr>
+      <tr><td>Reopened cases</td><td>6%</td><td>13%</td></tr>
+    </table>
+
+    <h3>Exhibit 2 — Workload Reality</h3>
+    <table>
+      <tr><th>Factor</th><th>Observation</th></tr>
+      <tr><td>Case complexity</td><td>Increased significantly</td></tr>
+      <tr><td>Cross-functional coordination</td><td>More required</td></tr>
+      <tr><td>Ownership clarity</td><td>Often unclear between teams</td></tr>
+      <tr><td>Time per case</td><td>Higher than before</td></tr>
+    </table>
+
+    <h3>Exhibit 3 — Stakeholder Feedback</h3>
+    <p><strong>Business Unit Director:</strong></p>
+    <blockquote>"We're getting passed between teams more than before. The Hub used to solve problems — now it redirects them."</blockquote>
+    <p><strong>HR Business Partner:</strong></p>
+    <blockquote>"The grievance is not only about the warning. There is a wider concern around fairness, workload, and trust."</blockquote>
+    <p><strong>Head of Operations Excellence (Audrey):</strong></p>
+    <blockquote>"We need both discipline and performance. But if delivery is declining, we need a more balanced approach."</blockquote>
+    <blockquote>"We can't continue with a model that starts to break every time volume increases. I need confidence that whatever solution we implement now will hold if demand increases again in the near future."</blockquote>
+
+    <h2>9&#41; Operating Model Options</h2>
+    <p>Leadership is now questioning whether the current centralized coordination model is still effective. Three potential directions are being discussed:</p>
+    <div class="option-box">
+      <strong>Option A — Fully Centralized Model (Current)</strong>
+      <ul>
+        <li>All coordination stays within the Hub</li>
+        <li>Strong control and standardization</li>
+        <li>Clear productivity tracking</li>
+      </ul>
+      <span class="risk">Risk: slow response, low flexibility</span>
+    </div>
+    <div class="option-box">
+      <strong>Option B — Hybrid Model</strong>
+      <ul>
+        <li>Hub handles critical/escalated cases</li>
+        <li>Simpler cases are managed by local teams</li>
+      </ul>
+      <span class="risk">Risk: inconsistency, duplication</span>
+    </div>
+    <div class="option-box">
+      <strong>Option C — Embedded Model</strong>
+      <ul>
+        <li>Coordinators placed within business units</li>
+        <li>Closer to operations and customers</li>
+      </ul>
+      <span class="risk">Risk: loss of central control and efficiency</span>
+    </div>
+
+    <h2>10&#41; Your Task</h2>
+    <p>Prepare a <strong>30–45 minute presentation</strong> addressing:</p>
+    <ol>
+      <li>What are the key issues affecting:
+        <ul><li>Team effectiveness</li><li>Service delivery performance</li><li>Stakeholder trust and confidence</li></ul>
+      </li>
+      <li>What are the underlying drivers behind the current situation? Distinguish between:
+        <ul><li>Leadership decisions</li><li>Current operating model issues</li><li>Workload/design issues</li></ul>
+      </li>
+      <li>What actions would you take immediately to stabilize performance and address the current team and service challenges:
+        <ul><li>What you would do first</li><li>Why these actions take priority</li><li>What risks you are managing</li></ul>
+      </li>
+      <li>What is your plan over the next 90 days to:
+        <ul>
+          <li>Improve service performance</li>
+          <li>Rebuild team effectiveness</li>
+          <li>Align with leadership/stakeholders' expectations</li>
+          <li>How will you ensure stability and consistent performance while implementing your plan?</li>
+        </ul>
+      </li>
+      <li>How does your proposed approach ensure the function can handle the expected increase in demand (15–20%) over the next few months without compromising performance?</li>
+      <li>Which of the three models would you choose?
+        <ul>
+          <li>Select one of the proposed options (or propose an alternative)</li>
+          <li>Explain your rationale</li>
+          <li>Highlight the trade-offs you are accepting</li>
+        </ul>
+      </li>
+      <li>Success Measures
+        <ul>
+          <li>What indicators would you track?</li>
+          <li>What would success look like in the short term?</li>
+        </ul>
+      </li>
+    </ol>
+  </div>
+</div>
+
+<!-- ================= ENDED VIEW ================= -->
+<div id="viewEnded" class="wrap hidden">
+  <div class="card center">
+    <div class="big-icon">⏰</div>
+    <h1>Time is up</h1>
+    <p class="muted">Your assessment session has ended. Uploads are now closed.</p>
+    <div id="endedSummary" style="margin-top:20px"></div>
+  </div>
+</div>
+
+<div class="sticky-status hidden" id="stickyBar">
+  <span id="stickyMsg">No file submitted yet</span>
+  <span id="stickyTimer" style="font-variant-numeric:tabular-nums;font-weight:700"></span>
+</div>
+
+<script>
+/* =====================================================================
+   CONFIGURATION — paste your own values from the Supabase dashboard:
+   Project Settings → API → Project URL  and  "anon / public" key
+   ===================================================================== */
+const SUPABASE_URL = "https://krierscfxufibqnowixo.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_rz9Z3-8iFW0hvVUyRORhcA_soJxlUX7";
+
+const EXAM_MINUTES = 60;                       // duration shown to users (enforcement is in SQL)
+const MAX_FILE_MB = 25;
+const ALLOWED_EXT = ["pptx", "pdf", "docx"];
+
+let db = null;   // created in init() once configuration is validated
+
+/* ---------------- state ---------------- */
+let currentUser = null;
+let deadlineMs = null;        // epoch ms when the exam ends (derived from server)
+let tickHandle = null;
+let syncHandle = null;
+let examOver = false;
+
+/* ---------------- helpers ---------------- */
+const $ = (id) => document.getElementById(id);
+const show = (id) => $(id).classList.remove("hidden");
+const hide = (id) => $(id).classList.add("hidden");
+
+function showView(name) {
+  ["viewAuth", "viewIntro", "viewExam", "viewEnded"].forEach(v => hide(v));
+  show(name);
+}
+
+function fullNameOf(user) {
+  return (user?.user_metadata?.full_name || user?.email || "Participant").trim();
+}
+
+function fmt(t) {
+  const m = Math.floor(t / 60), s = t % 60;
+  return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+}
+
+function setMsg(el, text, isError = true) {
+  el.textContent = text;
+  el.className = isError ? "error-msg" : "ok-msg";
+}
+
+/* ---------------- auth ---------------- */
+$("tabLogin").onclick = () => {
+  $("tabLogin").classList.add("active"); $("tabSignup").classList.remove("active");
+  show("formLogin"); hide("formSignup");
+};
+$("tabSignup").onclick = () => {
+  $("tabSignup").classList.add("active"); $("tabLogin").classList.remove("active");
+  show("formSignup"); hide("formLogin");
+};
+
+$("formSignup").onsubmit = async (e) => {
+  e.preventDefault();
+  const btn = $("btnSignup"); btn.disabled = true; setMsg($("suError"), "");
+  const fullName = $("suName").value.trim();
+  const { data, error } = await db.auth.signUp({
+    email: $("suEmail").value.trim(),
+    password: $("suPassword").value,
+    options: { data: { full_name: fullName } }
+  });
+  btn.disabled = false;
+  if (error) return setMsg($("suError"), error.message);
+  if (!data.session) {
+    // Email confirmation is still enabled in the project settings
+    return setMsg($("suError"),
+      "Account created. Please check your email to confirm your address, then log in.", false);
+  }
+  // signed in immediately
+  await enterApp(data.session.user);
+};
+
+$("formLogin").onsubmit = async (e) => {
+  e.preventDefault();
+  const btn = $("btnLogin"); btn.disabled = true; setMsg($("loginError"), "");
+  const { data, error } = await db.auth.signInWithPassword({
+    email: $("loginEmail").value.trim(),
+    password: $("loginPassword").value
+  });
+  btn.disabled = false;
+  if (error) return setMsg($("loginError"), error.message);
+  await enterApp(data.user);
+};
+
+$("btnSignOut").onclick = async () => {
+  await db.auth.signOut();
+  location.reload();
+};
+
+/* ---------------- app entry / routing ---------------- */
+async function enterApp(user) {
+  currentUser = user;
+  $("whoami").textContent = fullNameOf(user);
+  show("whoami"); show("btnSignOut");
+
+  const state = await fetchExamState();
+  if (!state) {                    // never started
+    $("introName").textContent = fullNameOf(user);
+    showView("viewIntro");
+    return;
+  }
+  applyServerState(state);
+  if (examOver) {
+    await showEnded();
+  } else {
+    showView("viewExam");
+    show("timerPill"); show("stickyBar");
+    await refreshSubmissionBadge();
+    startTicking();
+  }
+}
+
+/* Ask the SERVER how much time is left — the client clock is never trusted
+   for enforcement, only for smooth countdown display between syncs. */
+async function fetchExamState() {
+  const { data, error } = await db.rpc("get_exam_state");
+  if (error) { console.error(error); return null; }
+  return data; // null if no session row yet
+}
+
+function applyServerState(state) {
+  const remaining = Math.max(0, state.remaining_seconds);
+  deadlineMs = Date.now() + remaining * 1000;
+  examOver = remaining <= 0;
+}
+
+/* ---------------- start ---------------- */
+$("btnStart").onclick = async () => {
+  const btn = $("btnStart"); btn.disabled = true; setMsg($("startError"), "");
+  const { error } = await db.from("sessions").insert({
+    user_id: currentUser.id,
+    full_name: fullNameOf(currentUser),
+    email: currentUser.email
+  });
+  if (error && error.code !== "23505") {   // 23505 = already started (unique violation) → just resume
+    btn.disabled = false;
+    return setMsg($("startError"), "Could not start: " + error.message);
+  }
+  const state = await fetchExamState();
+  if (!state) { btn.disabled = false; return setMsg($("startError"), "Could not read session. Try again."); }
+  applyServerState(state);
+  showView("viewExam");
+  show("timerPill"); show("stickyBar");
+  window.scrollTo(0, 0);
+  startTicking();
+};
+
+/* ---------------- timer ---------------- */
+function startTicking() {
+  clearInterval(tickHandle); clearInterval(syncHandle);
+  tickHandle = setInterval(renderTick, 250);
+  // re-sync with the server clock every 60 s to correct any drift
+  syncHandle = setInterval(async () => {
+    const s = await fetchExamState();
+    if (s) applyServerState(s);
+  }, 60000);
+  renderTick();
+}
+
+function renderTick() {
+  const left = Math.max(0, Math.round((deadlineMs - Date.now()) / 1000));
+  const pill = $("timerPill");
+  pill.textContent = fmt(left);
+  $("stickyTimer").textContent = "⏱ " + fmt(left) + " remaining";
+  pill.classList.toggle("warn", left <= 600 && left > 300);
+  pill.classList.toggle("danger", left <= 300);
+  if (left <= 0 && !examOver) {
+    examOver = true;
+    clearInterval(tickHandle); clearInterval(syncHandle);
+    showEnded();
+  }
+}
+
+/* ---------------- upload ---------------- */
+const dropZone = $("dropZone");
+dropZone.onclick = () => { if (!examOver) $("fileInput").click(); };
+["dragover", "dragenter"].forEach(ev => dropZone.addEventListener(ev, e => {
+  e.preventDefault(); if (!examOver) dropZone.classList.add("drag");
+}));
+["dragleave", "drop"].forEach(ev => dropZone.addEventListener(ev, e => {
+  e.preventDefault(); dropZone.classList.remove("drag");
+}));
+dropZone.addEventListener("drop", e => {
+  if (examOver) return;
+  const f = e.dataTransfer.files?.[0];
+  if (f) handleFile(f);
+});
+$("fileInput").onchange = (e) => { const f = e.target.files?.[0]; if (f) handleFile(f); };
+
+async function handleFile(file) {
+  const status = $("uploadStatus");
+  const ext = file.name.split(".").pop().toLowerCase();
+  if (!ALLOWED_EXT.includes(ext)) {
+    status.innerHTML = `<div class="notice bad">File type ".${ext}" is not allowed. Please upload .pptx, .pdf or .docx.</div>`;
+    return;
+  }
+  if (file.size > MAX_FILE_MB * 1024 * 1024) {
+    status.innerHTML = `<div class="notice bad">File is larger than ${MAX_FILE_MB} MB.</div>`;
+    return;
+  }
+  if (examOver) return;
+
+  status.innerHTML = `<div class="notice info"><span class="spinner" style="border-color:#c8daff;border-top-color:#1d3f7d"></span>Uploading "${file.name}" …</div>`;
+
+  try {
+    const uid = currentUser.id;
+    const safeName = file.name.replace(/[^\w.\-() ]+/g, "_");
+    const path = `${uid}/${safeName}`;
+
+    // remove any previous files in this participant's folder (re-upload replaces)
+    const { data: existing } = await db.storage.from("submissions").list(uid);
+    if (existing?.length) {
+      await db.storage.from("submissions").remove(existing.map(o => `${uid}/${o.name}`));
+    }
+
+    const { error: upErr } = await db.storage.from("submissions").upload(path, file, { upsert: true });
+    if (upErr) throw upErr;
+
+    const { error: rowErr } = await db.from("submissions").upsert({
+      user_id: uid,
+      full_name: fullNameOf(currentUser),
+      email: currentUser.email,
+      file_name: file.name,
+      file_path: path
+    });
+    if (rowErr) throw rowErr;
+
+    status.innerHTML = `<div class="file-badge">✅ Submitted: ${file.name}</div>
+      <p class="muted" style="margin-top:8px">You can replace it with a newer version any time before the timer ends.</p>`;
+    $("stickyMsg").textContent = "✅ Submitted: " + file.name;
+  } catch (err) {
+    console.error(err);
+    const msg = /row-level security|policy|violat/i.test(err.message || "")
+      ? "The submission window has closed — time is up."
+      : "Upload failed: " + (err.message || "unknown error") + " — please try again.";
+    status.innerHTML = `<div class="notice bad">${msg}</div>`;
+    // double-check with the server whether time ran out
+    const s = await fetchExamState();
+    if (s) { applyServerState(s); if (examOver) showEnded(); }
+  }
+}
+
+async function refreshSubmissionBadge() {
+  const { data } = await db.from("submissions").select("file_name, submitted_at").maybeSingle();
+  if (data) {
+    $("uploadStatus").innerHTML = `<div class="file-badge">✅ Submitted: ${data.file_name}</div>
+      <p class="muted" style="margin-top:8px">You can replace it with a newer version any time before the timer ends.</p>`;
+    $("stickyMsg").textContent = "✅ Submitted: " + data.file_name;
+  } else {
+    $("stickyMsg").textContent = "No file submitted yet";
+  }
+}
+
+/* ---------------- ended ---------------- */
+async function showEnded() {
+  hide("stickyBar"); hide("timerPill");
+  const { data } = await db.from("submissions").select("file_name, submitted_at").maybeSingle();
+  $("endedSummary").innerHTML = data
+    ? `<div class="notice info" style="display:inline-block">Your submission on record:<br>
+         <strong>${data.file_name}</strong><br>
+         <span class="muted">received ${new Date(data.submitted_at).toLocaleString()}</span></div>`
+    : `<div class="notice bad" style="display:inline-block">No file was submitted before the deadline.</div>`;
+  showView("viewEnded");
+}
+
+/* ---------------- boot ---------------- */
+(async function init() {
+  const fatal = (msg) => {
+    document.body.innerHTML =
+      '<div style="max-width:560px;margin:80px auto;font-family:sans-serif;background:#fff3f3;border:1px solid #e0b4b4;padding:24px;border-radius:10px">' +
+      "<h2>Cannot start</h2><p>" + msg + "</p></div>";
+  };
+  if (SUPABASE_URL.startsWith("PASTE_") || SUPABASE_ANON_KEY.startsWith("PASTE_")) {
+    return fatal("Configuration needed: open <code>index.html</code> and paste your Supabase Project URL and anon key at the top of the &lt;script&gt; section.");
+  }
+  if (typeof supabase === "undefined") {
+    return fatal("The Supabase library could not be loaded. Check your internet connection and refresh the page.");
+  }
+  db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const { data: { session } } = await db.auth.getSession();
+  if (session?.user) await enterApp(session.user);
+  else showView("viewAuth");
+})();
+</script>
+</body>
+</html>
